@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { ReceiptWidth } from "@/lib/escpos-receipt";
 
 export interface Settings {
   storeName: string;
@@ -14,6 +15,8 @@ export interface Settings {
   trainingMode: boolean;
   /** 2026-11-21: cetak nota & label lewat app pembantu Android "Kebaya Oma Print" (lib/print-helper) */
   printHelper: boolean;
+  /** 2026-12-23: lebar nota ESC/POS di perangkat ini — 58mm bila area cetak printer terkunci 384 dot */
+  receiptWidth: ReceiptWidth;
 }
 
 interface SettingsState extends Settings {
@@ -31,6 +34,7 @@ export const useSettings = create<SettingsState>()(
       cashierName: "Ani",
       trainingMode: false,
       printHelper: false,
+      receiptWidth: "80mm",
       update: (patch) => set(patch),
     }),
     {

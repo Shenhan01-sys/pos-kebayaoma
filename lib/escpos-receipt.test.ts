@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEscposReceipt, bytesToBase64, ESCPOS_COLS, leftRight, toAscii, wrap } from "./escpos-receipt";
+import { buildEscposReceipt, bytesToBase64, ESCPOS_COLS, RECEIPT_COLS, leftRight, toAscii, wrap } from "./escpos-receipt";
 import type { Transaction } from "./dummy";
 
 const store = { storeName: "Kebaya Oma", address: "Jalan Monjali 55, Yogyakarta", phone: "" };
@@ -98,5 +98,20 @@ describe("buildEscposReceipt", () => {
   it("base64 bolak-balik", () => {
     const b = buildEscposReceipt(base, store);
     expect(Buffer.from(bytesToBase64(b), "base64").equals(Buffer.from(b))).toBe(true);
+  });
+});
+
+describe("lebar nota 58mm (printer terkunci 384 dot)", () => {
+  it("default = 80mm, byte identik", () => {
+    expect(buildEscposReceipt(base, store, { width: "80mm" })).toEqual(buildEscposReceipt(base, store));
+  });
+  it("58mm: semua baris ≤ 32 kolom, garis penuh, harga rata kanan", () => {
+    expect(RECEIPT_COLS["58mm"]).toBe(32);
+    for (const tx of [base, { ...base, kind: "rental" as const, dueDate: "2026-12-25", customerName: "Nama Penyewa Yang Cukup Panjang Sekali" }]) {
+      const t = printed(buildEscposReceipt(tx, store, { width: "58mm", renterPhone: "0812" }));
+      expect(t).toContain("-".repeat(32));
+      for (const line of t.split("\n")) expect(line.length).toBeLessThanOrEqual(32);
+      expect(t).toMatch(/TOTAL {17}Rp 140\.000/);
+    }
   });
 });

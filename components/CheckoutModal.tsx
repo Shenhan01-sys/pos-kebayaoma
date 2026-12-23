@@ -335,7 +335,7 @@ export default function CheckoutModal({ onClose }: { onClose: () => void }) {
       const bytes = buildEscposReceipt(
         paid,
         resolveReceiptStore(s, st.stores, paid.storeId ?? st.activeStoreId),
-        { renterPhone: renterPhone(paid, st.customers), verifyUrl: `${window.location.origin}/verify/${paid.id}` }
+        { width: s.receiptWidth, renterPhone: renterPhone(paid, st.customers), verifyUrl: `${window.location.origin}/verify/${paid.id}` }
       );
       // 2026-11-21: app pembantu → langsung ke printer NOTA yang dipilih di app (tanpa RawBT)
       window.location.href = s.printHelper ? helperIntentUrl("nota", bytesToBase64(bytes)) : rawbtIntentUrl(bytesToBase64(bytes));

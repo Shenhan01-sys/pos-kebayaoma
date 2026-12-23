@@ -98,6 +98,19 @@ export default function SettingsPage() {
             <option value="cloud">Cloud Print</option>
           </select>
         </Field>
+        <Field label="Lebar nota (tablet, perangkat ini)">
+          <select
+            value={s.receiptWidth}
+            onChange={(e) => s.update({ receiptWidth: e.target.value as typeof s.receiptWidth })}
+            className="input"
+          >
+            <option value="80mm">80mm (normal)</option>
+            <option value="58mm">58mm</option>
+          </select>
+          <p className="mt-1 text-xs text-gray-600">
+            Pilih 58mm bila garis dan harga di nota patah ke baris bawah. Kembalikan ke 80mm setelah printer normal.
+          </p>
+        </Field>
 
         <Field label="Pajak (%) — harga sudah termasuk pajak">
           <input
