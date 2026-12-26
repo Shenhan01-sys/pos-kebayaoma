@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { transactions as dummyTx, formatRupiah } from "@/lib/dummy";
-import { getAllTransactions } from "@/store/cart";
+import { formatRupiah, todayLocalKey } from "@/lib/dummy";
 import { useData } from "@/store/data";
 import { useAuth } from "@/store/auth";
 import { canSeeProfit } from "@/lib/roles";
@@ -10,6 +9,7 @@ import { humanizeError } from "@/lib/errors";
 import { Icon, type IconName } from "@/components/icons";
 import { computeReport } from "@/lib/report-data";
 import { depositSummary } from "@/lib/rental";
+import { useTxRange } from "@/lib/use-tx-range";
 import { exportPdf, exportXlsx, type ExportMeta } from "@/lib/report-export";
 import dynamic from "next/dynamic";
 import type { EChartsCoreOption } from "echarts/core";
@@ -28,13 +28,14 @@ const methodColor: Record<string, string> = { qris: C.apricot, cash: C.olive, tr
 const methodLabel: Record<string, string> = { qris: "QRIS", cash: "Tunai", transfer: "Transfer", shopee: "Shopee" };
 
 export default function ReportsPage() {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // Default bulan berjalan; tanggal boleh dikosongkan = tanpa batas.
+  const [from, setFrom] = useState(() => todayLocalKey().slice(0, 8) + "01");
+  const [to, setTo] = useState(() => todayLocalKey());
   const stores = useData((s) => s.stores);
   const activeStoreId = useData((s) => s.activeStoreId);
   const storeName = useData((s) => s.stores.find((t) => t.id === s.activeStoreId)?.name);
   // E3: filter outlet — default ikut switcher (manager boleh "semua").
-  const [storeSel, setStoreSel] = useState<string>("semua");
+  const [storeSel, setStoreSel] = useState<string>(activeStoreId ?? "semua");
   useEffect(() => { setStoreSel(activeStoreId ?? "semua"); }, [activeStoreId]);
   const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -46,7 +47,10 @@ export default function ReportsPage() {
   // E12: laba/HPP hanya superadmin (FE-only v1; DB-level = plan U2).
   const canSeeProfitData = canSeeProfit(auth.staff?.role);
 
-  const all = getAllTransactions(dummyTx).filter((t) => t.status === "paid");
+  // Nota lengkap untuk rentang & outlet terpilih, langsung dari database (bukan 200 nota terakhir di store).
+  const { rows: inRangeTxs, loading, error: loadError, reload } = useTxRange(
+    from, to, auth.staff?.storeId ?? (storeSel === "semua" ? null : storeSel)
+  );
   // E8: pengeluaran petty cash — /reports hanya diakses admin+superadmin, aman fetch.
   const expenses = useData((s) => s.expenses);
   useEffect(() => {
@@ -59,22 +63,14 @@ export default function ReportsPage() {
     () => depositSummary(rentalRows, { from, to, storeId: storeSel === "semua" ? null : storeSel }),
     [rentalRows, from, to, storeSel]
   );
-  const inRangeTxs = useMemo(
-    () => getAllTransactions(dummyTx).filter((t) => {
-      const d = new Date(t.createdAt);
-      if (from && d < new Date(from + "T00:00:00")) return false;
-      if (to && d > new Date(to + "T23:59:59")) return false;
-      return true;
-    }),
-    [from, to]
-  );
   const report = useMemo(
     () => computeReport(inRangeTxs, storeSel === "semua" ? null : storeSel, from, to, expenses),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [storeSel, from, to, all.length, expenses]
+    [inRangeTxs, storeSel, from, to, expenses]
   );
   const { sales, count, avg, discount, tax, hpp, bersih, unknownQty, rentalSales, rentalCount, salesRetail } = report;
   const inRange = { length: count };
+  // Laporan yang belum lengkap tidak boleh ditampilkan angkanya ataupun di-export.
+  const canExport = !loading && !loadError && exporting === null && count > 0;
 
   const byMethod = report.byMethod;
   const methodTotal = Object.values(byMethod).reduce((a, b) => a + b, 0);
@@ -222,10 +218,10 @@ export default function ReportsPage() {
               <option value="semua">Semua Outlet</option>
               {stores.map((t) => <option key={t.id} value={t.id}>{t.prefix} - {t.name}</option>)}
             </select>
-            <button onClick={doExportPdf} disabled={exporting !== null || count === 0} className="btn-primary disabled:opacity-50">
+            <button onClick={doExportPdf} disabled={!canExport} className="btn-primary disabled:opacity-50">
               <Icon name="receipt" size={16} /> {exporting === "pdf" ? "Membuat PDF…" : "Export PDF"}
             </button>
-            <button onClick={doExportXlsx} disabled={exporting !== null || count === 0} className="btn-violet disabled:opacity-50">
+            <button onClick={doExportXlsx} disabled={!canExport} className="btn-violet disabled:opacity-50">
               <Icon name="transactions" size={16} /> {exporting === "xlsx" ? "Membuat…" : "Export Excel"}
             </button>
           </div>
@@ -250,7 +246,17 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {inRange.length === 0 ? (
+        {loading ? (
+          <div className="card card-pad py-12 text-center">
+            <p className="text-gray-600">Memuat data laporan…</p>
+          </div>
+        ) : loadError ? (
+          <div className="card card-pad py-12 text-center">
+            <p className="font-medium text-danger">{loadError}</p>
+            <p className="mt-1 text-sm text-gray-600">Laporan belum bisa ditampilkan karena datanya belum lengkap.</p>
+            <button onClick={reload} className="btn-primary mt-4">Coba lagi</button>
+          </div>
+        ) : inRange.length === 0 ? (
           <div className="card card-pad py-12 text-center">
             <p className="text-gray-600">Tidak ada transaksi pada rentang tanggal ini.</p>
           </div>

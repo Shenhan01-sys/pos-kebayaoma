@@ -3,22 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  transactions as dummyTx,
   formatRupiah,
-  toLocalDayKey,
   todayLocalKey,
   type Transaction,
   type TransactionItem,
   type PaymentMethod,
 } from "@/lib/dummy";
-import {
-  getAllTransactions,
-  subscribeTransactions,
-  setTransactionStatus,
-} from "@/store/cart";
 import { useAuth } from "@/store/auth";
 import { useData } from "@/store/data";
 import { canManageTransactions } from "@/lib/roles";
+import { useTxRange } from "@/lib/use-tx-range";
 import { Icon } from "@/components/icons";
 import TransferPanel from "@/components/TransferPanel";
 import Receipt from "@/components/Receipt";
@@ -42,6 +36,9 @@ interface ItemRow {
   runningTotal: number; // H = nota total (akumulasi)
 }
 
+/** Rentang panjang bisa ribuan baris: tabel ditampilkan bertahap, total tetap dari semua nota. */
+const ROWS_STEP = 300;
+
 function todayStr() {
   return todayLocalKey();
 }
@@ -51,13 +48,15 @@ export default function TransactionsPage() {
   // E12: kasir & admin read-only; batal/refund = superadmin + manager.
   const isStaff = auth.staff?.role === "kasir" || auth.staff?.role === "admin";
   const canManage = canManageTransactions(auth.staff?.role);
-  const [all, setAll] = useState<Transaction[]>([]);
   // E26: rentang tanggal ala /reports (Dari–s.d–Sampai) menggantikan filter 1 hari.
   // Default hari ini; staff (kasir/admin) tetap terkunci hari berjalan (aturan E11).
   const [from, setFrom] = useState<string>(todayStr());
   const [to, setTo] = useState<string>(todayStr());
   const [methodFilter, setMethodFilter] = useState<PaymentMethod | "all">("all");
-  const [storeFilter, setStoreFilter] = useState<string | "all">("all");
+  // Default ikut toko aktif di switcher; "Semua" = benar-benar semua toko (data diambil per pilihan ini).
+  const activeStoreId = useData((s) => s.activeStoreId);
+  const [storeFilter, setStoreFilter] = useState<string | "all">(activeStoreId ?? "all");
+  useEffect(() => { setStoreFilter(activeStoreId ?? "all"); }, [activeStoreId]);
   const stores = useData((s) => s.stores);
   const vendors = useData((s) => s.vendors);
   // Manager-all (storeId null) boleh filter per toko; staff terkunci ikut scope datanya.
@@ -91,45 +90,50 @@ export default function TransactionsPage() {
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>("cash");
   const [settleBusy, setSettleBusy] = useState(false);
   const settlePreorder = useData((s) => s.settlePreorder);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Store global hanya memuat nota terbaru, sedangkan batal/refund/pelunasan mencari notanya di sana.
+  // Tanpa ini, aksi pada nota lama hanya berubah di layar dan tidak pernah sampai ke database.
+  function ensureInStore(tx: Transaction) {
+    useData.setState((s) =>
+      s.transactions.some((t) => t.id === tx.id) ? {} : { transactions: [...s.transactions, tx] }
+    );
+  }
 
   async function doSettle() {
     if (!settle) return;
     setSettleBusy(true);
     const remaining = Math.max(0, (settle.total ?? 0) - (settle.amountPaid ?? 0));
+    ensureInStore(settle);
     const ok = await settlePreorder(settle.id, settleMethod, remaining);
     setSettleBusy(false);
     if (ok) setSettle(null);
   }
 
-  useEffect(() => {
-    const sync = () => setAll(getAllTransactions(dummyTx));
-    sync();
-    return subscribeTransactions(sync);
-  }, []);
-  // E14: transaksi tidak lagi di-fetch saat boot — halaman ini memuat sendiri
-  // (lazy) saat mount dan saat scope toko berubah.
-  const activeStoreId = useData((st) => st.activeStoreId);
-  useEffect(() => {
-    useData.getState().fetchTransactions().then(() => setAll(getAllTransactions(dummyTx)));
-  }, [activeStoreId]);
+  const effectiveFrom = isStaff ? todayStr() : from;
+  const effectiveTo = isStaff ? todayStr() : to;
+  // Nota lengkap untuk rentang & toko terpilih, langsung dari database (bukan 200 nota terakhir di store).
+  const {
+    rows: all, loading, error: loadError, reload,
+  } = useTxRange(
+    effectiveFrom,
+    effectiveTo,
+    canSeeAllStores ? (storeFilter === "all" ? null : storeFilter) : activeStoreId,
+    true
+  );
+  const [visibleRows, setVisibleRows] = useState(ROWS_STEP);
+  useEffect(() => { setVisibleRows(ROWS_STEP); }, [effectiveFrom, effectiveTo, methodFilter, storeFilter]);
 
   const dayTx = useMemo(() => {
-    const effectiveFrom = isStaff ? todayStr() : from;
-    const effectiveTo = isStaff ? todayStr() : to;
     return all
       .filter((t) => {
         if (!showVoided && (t.status === "cancelled" || t.status === "refunded"))
           return false;
-        // E26: kunci hari lokal WIB — batas inklusif dua sisi (bisa kosong = tanpa batas)
-        const day = toLocalDayKey(t.createdAt);
-        if (effectiveFrom && day < effectiveFrom) return false;
-        if (effectiveTo && day > effectiveTo) return false;
         if (methodFilter !== "all" && t.paymentMethod !== methodFilter) return false;
-        if (storeFilter !== "all" && t.storeId !== storeFilter) return false;
         return true;
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)); // terbaru di atas
-  }, [all, from, to, methodFilter, storeFilter, showVoided, isStaff]);
+  }, [all, methodFilter, showVoided]);
 
   const rows = useMemo<ItemRow[]>(() => {
     const out: ItemRow[] = [];
@@ -175,10 +179,17 @@ export default function TransactionsPage() {
     return { byMethod, omset, cost, net: omset - cost, count };
   }, [dayTx]);
 
-  function doConfirm() {
+  async function doConfirm() {
     if (!confirm) return;
-    setTransactionStatus(confirm.tx.id, confirm.action);
+    const { tx, action } = confirm;
     setConfirm(null);
+    setActionError(null);
+    ensureInStore(tx);
+    useData.setState({ error: null });
+    // Status di layar baru berubah setelah database menerima (hook menimpa baris dari store).
+    await useData.getState().setTransactionStatus(tx.id, action);
+    const err = useData.getState().error;
+    if (err) setActionError(`Nota ${tx.number} belum ${action === "refunded" ? "di-refund" : "dibatalkan"}: ${err}`);
   }
 
   return (
@@ -254,6 +265,16 @@ export default function TransactionsPage() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
+          <span>{loadError} Daftar dan total di bawah belum lengkap.</span>
+          <button onClick={reload} className="btn-soft px-3 py-1 text-xs">Coba lagi</button>
+        </div>
+      )}
+      {actionError && (
+        <p className="mb-3 rounded-xl bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{actionError}</p>
+      )}
+
       <TransferPanel />
 
       <div className="flex flex-col gap-4 lg:flex-row">
@@ -280,7 +301,7 @@ export default function TransactionsPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => {
+              {rows.slice(0, visibleRows).map((r, i) => {
                 const voided =
                   r.tx.status === "cancelled" || r.tx.status === "refunded";
                 return (
@@ -461,13 +482,26 @@ export default function TransactionsPage() {
                   </tr>
                 );
               })}
+              {rows.length > visibleRows && (
+                <tr>
+                  <td className="p-3" colSpan={15}>
+                    <button onClick={() => setVisibleRows((n) => n + ROWS_STEP)} className="btn-soft px-3 py-1 text-xs">
+                      Tampilkan {Math.min(ROWS_STEP, rows.length - visibleRows)} baris lagi ({visibleRows} dari {rows.length})
+                    </button>
+                  </td>
+                </tr>
+              )}
               {rows.length === 0 && (
                 <tr>
                   <td
                     className="p-4 text-center text-gray-600"
                     colSpan={15}
                   >
-                    Tidak ada transaksi pada rentang {from || "…"} s.d. {to || "…"}.
+                    {loading
+                      ? "Memuat transaksi…"
+                      : loadError
+                      ? "Data belum bisa dimuat."
+                      : `Tidak ada transaksi pada rentang ${effectiveFrom || "…"} s.d. ${effectiveTo || "…"}.`}
                   </td>
                 </tr>
               )}
