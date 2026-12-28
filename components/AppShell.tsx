@@ -39,7 +39,8 @@ function canAccess(href: string, role?: string) {
   return canAccessPage(role as never, href);
 }
 
-const PUBLIC_PREFIXES = ["/product/"];
+// /verify/ = tujuan QR nota, dibuka pelanggan tanpa login (data lewat RPC verify_receipt)
+const PUBLIC_PREFIXES = ["/product/", "/verify/"];
 
 const initials = (name: string) =>
   name
