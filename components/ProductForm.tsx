@@ -5,7 +5,7 @@ import { useData } from "@/store/data";
 import { type Product, type Variant } from "@/lib/dummy";
 import { Icon } from "@/components/icons";
 import { useAuth } from "@/store/auth";
-import { canManageStock, canSeeProfit } from "@/lib/roles";
+import { canManageStock, canSeeCost, canSeeProfit } from "@/lib/roles";
 import { takenCodes, ensureProductSku, fillVariantSkus } from "@/lib/sku";
 import { RENTAL_PCT_OPTIONS, matchingRentalPct, rentalPriceFromPct } from "@/lib/rental";
 
@@ -22,6 +22,8 @@ export default function ProductForm({
   const { categories, addProduct, updateProduct, vendors, addVendor, products } = useData();
   const role = useAuth((a) => a.staff?.role);
   // Stok awal produk baru boleh diisi admin; mengubah stok produk lama tetap superadmin + manager (RPC adjust_stock).
+  // Tanpa akses modal (manager): nilai modal lama tetap tersimpan apa adanya; produk/varian baru modalnya 0 sampai diisi admin.
+  const showCost = canSeeCost(role);
   const stockLocked = !!product && !canManageStock(role);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -185,9 +187,9 @@ export default function ProductForm({
                 />
               </div>
             </Labeled>
-            <Labeled label="Harga modal / unit (Rp)">
+            {showCost && <Labeled label="Harga modal / unit (Rp)">
               <input value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className="input" type="number" min={0} placeholder="mis. 45000" />
-            </Labeled>
+            </Labeled>}
           </>
         )}
       </div>
@@ -197,7 +199,10 @@ export default function ProductForm({
 
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <span className="text-sm font-semibold text-olive">Varian (ukuran / warna)</span>
+          <span className="text-sm font-semibold text-olive">
+            Varian (ukuran / warna)
+            {!showCost && <span className="block text-xs font-normal text-gray-600">Harga modal diisi oleh admin.</span>}
+          </span>
           <button
             onClick={() =>
               setVariants((vs) => [
@@ -225,8 +230,8 @@ export default function ProductForm({
                 )}
                 <VarInput label="Barcode (opsional)" value={v.barcode ?? ""} onChange={(val) => setVar(i, { barcode: val })} />
                 {/* Harga Jual langsung di samping Modal (satu baris, tak terpisah kolom lain) */}
-                <div className="col-span-2 grid grid-cols-2 gap-2">
-                  <VarInput label="Modal (Rp)" type="number" value={String(v.costPrice)} onChange={(val) => setVar(i, { costPrice: Number(val) })} />
+                <div className={`col-span-2 grid gap-2 ${showCost ? "grid-cols-2" : "grid-cols-1"}`}>
+                  {showCost && <VarInput label="Modal (Rp)" type="number" value={String(v.costPrice)} onChange={(val) => setVar(i, { costPrice: Number(val) })} />}
                   <VarInput label="Harga Jual (Rp)" type="number" value={String(v.sellingPrice)} onChange={(val) => setVar(i, { sellingPrice: Number(val) })} />
                 </div>
                 <VarInput label="Harga Sewa (Rp)" type="number" value={String(v.rentalPrice ?? "")} onChange={(val) => setVar(i, { rentalPrice: val ? Number(val) : null })} />

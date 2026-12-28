@@ -17,12 +17,13 @@ describe("E12 RBAC roles", () => {
     expect(pagesForRole("superadmin")).toContain("/settings");
     expect(pagesForRole("superadmin")).toContain("/staff");
     expect(pagesForRole("superadmin")).toContain("/reports");
-    expect(pagesForRole("superadmin").length).toBe(12); // E8: +/expenses · E17: +/sewa
+    expect(pagesForRole("superadmin").length).toBe(13); // E8: +/expenses · E17: +/sewa · 2026-12-28: +/purchasing
   });
 
-  it("pagesForRole: manager tanpa /staff & /settings, dengan /reports & /inventory", () => {
+  it("pagesForRole: manager tanpa /staff, /settings, /reports, /purchasing; dengan /inventory (2026-12-28)", () => {
     const p = pagesForRole("manager");
-    expect(p).toContain("/reports");
+    expect(p).not.toContain("/reports");
+    expect(p).not.toContain("/purchasing");
     expect(p).toContain("/inventory");
     expect(p).not.toContain("/staff");
     expect(p).not.toContain("/settings");
@@ -66,9 +67,10 @@ describe("E12 RBAC roles", () => {
     expect(canSeeProfit(undefined)).toBe(false);
   });
 
-  it("2026-12-28: modal tidak untuk kasir; total penjualan & hapus produk tidak untuk admin", () => {
+  it("2026-12-28: modal tidak untuk manager & kasir; total penjualan & hapus produk tidak untuk admin", () => {
     const by = (f: (r: never) => boolean) => ["superadmin", "manager", "admin", "kasir", undefined].map((r) => f(r as never));
-    expect(by(canSeeCost)).toEqual([true, true, true, false, false]);
+    expect(by(canSeeCost)).toEqual([true, false, true, false, false]);
+    expect(by((r) => canAccessPage(r, "/purchasing"))).toEqual([true, false, false, false, false]);
     expect(by(canSeeSalesTotals)).toEqual([true, true, false, true, false]);
     expect(by(canDeleteProduct)).toEqual([true, true, false, false, false]);
   });

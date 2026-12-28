@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/store/data";
 import { useAuth } from "@/store/auth";
+import { canSeeCost } from "@/lib/roles";
 import { useSettings } from "@/store/settings";
 import { formatRupiah, toLocalDayKey } from "@/lib/dummy";
 import { encodeVoBarcode } from "@/lib/barcode";
@@ -18,6 +19,7 @@ export default function InventoryPage() {
   const { products, movements, vendors, stores, transfers, adjustStock, addVendor, requestTransfer, sendTransfer, cancelTransfer, getTransferProof } = useData();
   const activeStoreId = useData((s) => s.activeStoreId);
   const auth = useAuth();
+  const showCost = canSeeCost(auth.staff?.role);
   const s = useSettings();
   const cashierName = auth.staff?.name ?? s.cashierName;
   // E11+E12: kasir hanya boleh tab Transfer — Stok/Adjust/Riwayat/Gabungan tidak dirender sama sekali.
@@ -392,13 +394,13 @@ export default function InventoryPage() {
                 <th className="p-3 text-right font-semibold">Qty</th>
                 <th className="p-3 font-semibold">Alasan</th>
                 <th className="p-3 font-semibold">Vendor</th>
-                <th className="p-3 text-right font-semibold">Modal/unit</th>
+                {showCost && <th className="p-3 text-right font-semibold">Modal/unit</th>}
                 <th className="p-3 font-semibold">Staff</th>
               </tr>
             </thead>
             <tbody>
               {logRows.length === 0 && (
-                <tr><td className="p-4 text-center text-gray-600" colSpan={8}>Belum ada pergerakan stok pada rentang ini.</td></tr>
+                <tr><td className="p-4 text-center text-gray-600" colSpan={showCost ? 8 : 7}>Belum ada pergerakan stok pada rentang ini.</td></tr>
               )}
               {logRows.map((m) => (
                 <tr key={m.id} className="border-t border-black/5">
@@ -408,7 +410,7 @@ export default function InventoryPage() {
                   <td className={`p-3 text-right font-bold tnum ${m.quantity < 0 ? "text-danger" : "text-success"}`}>{m.quantity > 0 ? "+" : ""}{m.quantity}</td>
                   <td className="p-3">{m.reason ?? "—"}</td>
                   <td className="p-3">{vendorNameOf(m.vendorId) ?? "—"}</td>
-                  <td className="p-3 text-right tnum">{m.unitCost != null ? formatRupiah(m.unitCost) : "—"}</td>
+                  {showCost && <td className="p-3 text-right tnum">{m.unitCost != null ? formatRupiah(m.unitCost) : "—"}</td>}
                   <td className="p-3">{m.staff}</td>
                 </tr>
               ))}
@@ -652,15 +654,19 @@ export default function InventoryPage() {
                   className="input mb-2"
                   placeholder="mis. Bu Tini"
                 />
-                <label className="mb-1 block text-xs text-olive">Harga modal / unit (Rp)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={unitCost}
-                  onChange={(e) => setUnitCost(e.target.value)}
-                  className="input"
-                  placeholder="mis. 45000"
-                />
+                {showCost && (
+                  <>
+                    <label className="mb-1 block text-xs text-olive">Harga modal / unit (Rp)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={unitCost}
+                      onChange={(e) => setUnitCost(e.target.value)}
+                      className="input"
+                      placeholder="mis. 45000"
+                    />
+                  </>
+                )}
               </div>
             )}
 

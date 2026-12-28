@@ -24,6 +24,7 @@ const links: { href: string; label: string; icon: IconName }[] = [
   { href: "/inventory", label: "Inventori", icon: "inventory" },
 { href: "/customers", label: "Pelanggan", icon: "customers" },
 { href: "/expenses", label: "Petty Cash", icon: "wallet" },
+{ href: "/purchasing", label: "Purchasing", icon: "box" },
 { href: "/staff", label: "Staff", icon: "staff" },
   { href: "/transactions", label: "Transaksi", icon: "transactions" },
   { href: "/shifts", label: "Shift", icon: "shifts" },

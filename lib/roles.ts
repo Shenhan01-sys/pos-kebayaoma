@@ -13,6 +13,7 @@ export const ALL_PAGES = [
   "/inventory",
   "/customers",
   "/expenses",
+  "/purchasing",
   "/staff",
   "/transactions",
   "/shifts",
@@ -22,7 +23,9 @@ export const ALL_PAGES = [
 
 const SUPERADMIN_PAGES: string[] = [...ALL_PAGES];
 // E17: /sewa = superadmin + manager + kasir (pengembalian & sewa dilayani di kasir); admin tidak (matriks E12).
-const MANAGER_PAGES = ["/", "/pos", "/sewa", "/products", "/inventory", "/customers", "/transactions", "/shifts", "/reports"];
+// 2026-12-28 (keputusan Cik Glori): manager (Putri, Kebaya Oma Monjali) tanpa Laporan dan tanpa harga modal.
+// /purchasing = superadmin saja (juga ditegakkan RLS tabel purchases).
+const MANAGER_PAGES = ["/", "/pos", "/sewa", "/products", "/inventory", "/customers", "/transactions", "/shifts"];
 // E8: petty cash = admin + superadmin (matriks E12) — manager/kasir tidak.
 // 2026-12-28 (permintaan Cik Glori): admin input produk (modal + harga jual), TANPA laporan.
 const ADMIN_PAGES = ["/", "/products", "/transactions", "/expenses"];
@@ -53,9 +56,9 @@ export function canSeeProfit(role: Role | undefined | null): boolean {
   return role === "superadmin";
 }
 
-/** Harga modal per barang — semua kecuali kasir (admin & manager mengisinya di form produk). */
+/** Harga modal per barang — superadmin + admin (admin mengisinya di form produk). */
 export function canSeeCost(role: Role | undefined | null): boolean {
-  return role === "superadmin" || role === "manager" || role === "admin";
+  return role === "superadmin" || role === "admin";
 }
 
 /** Total penjualan (dashboard & rekap Transaksi) — admin tidak; kasir perlu rekap hari berjalan untuk tutup kasir. */
