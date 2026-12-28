@@ -8,9 +8,12 @@ import ProductForm from "@/components/ProductForm";
 import CategoryManager from "@/components/CategoryManager";
 import PrintBarcodeModal from "@/components/PrintBarcodeModal";
 import { Icon } from "@/components/icons";
+import { useAuth } from "@/store/auth";
+import { canDeleteProduct } from "@/lib/roles";
 
 export default function ProductsPage() {
   const { products, categories, deleteProduct } = useData();
+  const canDelete = canDeleteProduct(useAuth((a) => a.staff?.role));
   const [cat, setCat] = useState("all");
   const [editing, setEditing] = useState<Product | null>(null);
   const [adding, setAdding] = useState(false);
@@ -71,7 +74,7 @@ export default function ProductsPage() {
               <div className="flex shrink-0 gap-1">
                 <button onClick={() => setQr(p.sku)} className="btn-ghost px-2.5 py-1 text-xs">Label QR</button>
                 <button onClick={() => setEditing(p)} className="btn-primary px-2.5 py-1 text-xs">Edit</button>
-                <button onClick={() => setToDelete(p)} className="btn-danger px-2.5 py-1 text-xs">Hapus</button>
+                {canDelete && <button onClick={() => setToDelete(p)} className="btn-danger px-2.5 py-1 text-xs">Hapus</button>}
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">

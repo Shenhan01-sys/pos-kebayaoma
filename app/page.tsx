@@ -9,6 +9,7 @@ import { useSettings } from "@/store/settings";
 import { useData } from "@/store/data";
 import { resolveReceiptStore } from "@/lib/store-info";
 import { useAuth } from "@/store/auth";
+import { canAccessPage, canSeeSalesTotals } from "@/lib/roles";
 import { Icon, type IconName } from "@/components/icons";
 import { computeDashboard } from "@/lib/dashboard-data";
 import type { EChartsCoreOption } from "echarts/core";
@@ -127,12 +128,15 @@ export default function DashboardPage() {
     ],
   };
 
+  // 2026-12-28 (permintaan Cik Glori): admin tidak melihat uang penjualan di dashboard.
+  const role = auth.staff?.role;
+  const showSales = canSeeSalesTotals(role);
   const cards = [
     { key: "sales", label: "Penjualan Hari Ini", value: formatRupiah(sales), href: "/transactions", sub: rental.count > 0 ? `Termasuk ${rental.count} nota sewa ${formatRupiah(rental.total)}` : "Total nilai transaksi lunas" },
     { key: "count", label: "Transaksi", value: String(count), href: "/transactions", sub: "Pesanan berstatus lunas" },
     { key: "low", label: "Stok Menipis", value: String(lowStock.length), href: "/products", sub: "Produk ≤ 5 unit" },
     { key: "open", label: "Buka Kasir", value: "Mulai", href: "/pos", sub: "Lanjut ke layar POS" },
-  ];
+  ].filter((c) => canAccessPage(role, c.href) && (c.key !== "sales" || showSales));
 
   return (
     <div className="relative">
@@ -155,9 +159,11 @@ export default function DashboardPage() {
               <p className="text-sm text-olive/80">{s.storeName}{storeAddress ? ` · ${storeAddress}` : ""}</p>
             </div>
           </div>
-          <Link href="/pos" className="btn-primary">
-            <Icon name="pos" size={18} /> Mulai Transaksi
-          </Link>
+          {canAccessPage(role, "/pos") && (
+            <Link href="/pos" className="btn-primary">
+              <Icon name="pos" size={18} /> Mulai Transaksi
+            </Link>
+          )}
         </div>
 
         {/* KPI cards */}
@@ -188,7 +194,7 @@ export default function DashboardPage() {
         {/* Charts */}
         <div className="mt-6 grid gap-4 lg:grid-cols-3">
           {/* Donut: payment method */}
-          <div className="card card-pad lg:col-span-1">
+          {showSales && <div className="card card-pad lg:col-span-1">
             <h2 className="section-title mb-1">Pembayaran per Metode</h2>
             {Object.keys(byMethod).length === 0 ? (
               <p className="py-10 text-center text-sm text-gray-600">Belum ada penjualan.</p>
@@ -201,7 +207,7 @@ export default function DashboardPage() {
                 </div>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Top products */}
           <div className="card card-pad lg:col-span-1">

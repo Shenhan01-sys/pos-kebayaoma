@@ -24,8 +24,10 @@ const SUPERADMIN_PAGES: string[] = [...ALL_PAGES];
 // E17: /sewa = superadmin + manager + kasir (pengembalian & sewa dilayani di kasir); admin tidak (matriks E12).
 const MANAGER_PAGES = ["/", "/pos", "/sewa", "/products", "/inventory", "/customers", "/transactions", "/shifts", "/reports"];
 // E8: petty cash = admin + superadmin (matriks E12) — manager/kasir tidak.
-const ADMIN_PAGES = ["/", "/transactions", "/expenses", "/reports"];
-const KASIR_PAGES = ["/", "/pos", "/sewa", "/inventory", "/customers", "/transactions", "/shifts"];
+// 2026-12-28 (permintaan Cik Glori): admin input produk (modal + harga jual), TANPA laporan.
+const ADMIN_PAGES = ["/", "/products", "/transactions", "/expenses"];
+// 2026-12-28 (permintaan Cik Glori): kasir hanya transaksi — kasir, sewa, riwayat hari ini, shift.
+const KASIR_PAGES = ["/pos", "/sewa", "/transactions", "/shifts"];
 
 export function pagesForRole(role: Role | undefined | null): string[] {
   switch (role) {
@@ -49,6 +51,21 @@ export function canAccessPage(role: Role | undefined | null, href: string): bool
 /** Laba/HPP/margin/% untung — superadmin saja (v1 FE-only; v2 column-level RLS = U2). */
 export function canSeeProfit(role: Role | undefined | null): boolean {
   return role === "superadmin";
+}
+
+/** Harga modal per barang — semua kecuali kasir (admin & manager mengisinya di form produk). */
+export function canSeeCost(role: Role | undefined | null): boolean {
+  return role === "superadmin" || role === "manager" || role === "admin";
+}
+
+/** Total penjualan (dashboard & rekap Transaksi) — admin tidak; kasir perlu rekap hari berjalan untuk tutup kasir. */
+export function canSeeSalesTotals(role: Role | undefined | null): boolean {
+  return role === "superadmin" || role === "manager" || role === "kasir";
+}
+
+/** Hapus produk — admin hanya menambah & mengubah. */
+export function canDeleteProduct(role: Role | undefined | null): boolean {
+  return role === "superadmin" || role === "manager";
 }
 
 /** Tulis stok (restock/adjust/seed) — superadmin + manager (paritas RPC `can_manage_stock`). */

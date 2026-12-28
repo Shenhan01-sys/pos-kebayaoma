@@ -12,7 +12,8 @@ import { useCart, addTransaction, nextTxNumber } from "@/store/cart";
 import { useSettings } from "@/store/settings";
 import { useData } from "@/store/data";
 import { useAuth } from "@/store/auth";
-import { canSeeProfit } from "@/lib/roles";
+import { canSeeCost, canSeeProfit } from "@/lib/roles";
+import GuardedAmount from "@/components/GuardedAmount";
 import { printHtmlViaIframe } from "@/lib/print";
 import { buildThermalReceiptHtml } from "@/lib/thermal-receipt";
 import { buildEscposReceipt, bytesToBase64 } from "@/lib/escpos-receipt";
@@ -78,6 +79,7 @@ export default function CheckoutModal({ onClose }: { onClose: () => void }) {
  const net = Math.max(0, rawSubtotal - disc);
  // Diskon maximum = pendapatan (setelah diskon per baris) dikurangi total modal.
  // Baris bonus (unitPrice === 0) dikecualikan dari total modal.
+ const showCost = canSeeCost(auth.staff?.role);
  const discMax = Math.max(
  0,
  lines.reduce((a, l) => a + l.unitPrice * l.quantity - l.discount, 0) -
@@ -555,6 +557,7 @@ export default function CheckoutModal({ onClose }: { onClose: () => void }) {
  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-600">
  Rp
  </span>
+ {showCost ? (
  <input
  type="number"
  min={0}
@@ -563,9 +566,18 @@ export default function CheckoutModal({ onClose }: { onClose: () => void }) {
  onChange={(e) => setDiscount(Number(e.target.value) || 0)}
  className="input pl-9 text-right tnum"
  />
+ ) : (
+ <GuardedAmount
+ value={discount}
+ isAllowed={(v) => v <= discMax}
+ onCommit={setDiscount}
+ message="Diskon terlalu besar, belum dipakai."
+ className="input pl-9 text-right tnum"
+ />
+ )}
  </div>
  </div>
- {disc > 0 && discount >= discMax && (
+ {showCost && disc > 0 && discount >= discMax && (
  <p className="mb-3 flex items-center gap-1.5 text-xs text-danger">
  <Icon name="alert" size={12} /> Diskon dibatasi — tidak boleh membuat pendapatan di bawah total modal.
  </p>
@@ -600,6 +612,7 @@ export default function CheckoutModal({ onClose }: { onClose: () => void }) {
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-600">Rp</span>
+                        {showCost ? (
                         <input
                           type="number"
                           min={l.costPrice}
@@ -617,8 +630,17 @@ export default function CheckoutModal({ onClose }: { onClose: () => void }) {
                           }}
                           className="input pl-9 text-right text-sm font-semibold tnum"
                         />
+                        ) : (
+                          <GuardedAmount
+                            value={l.unitPrice}
+                            isAllowed={(v) => v === 0 || l.costPrice <= 0 || v >= l.costPrice}
+                            onCommit={(v) => setUnitPrice(l.key, v)}
+                            message="Harga terlalu rendah, belum dipakai."
+                            className="input pl-9 text-right text-sm font-semibold tnum"
+                          />
+                        )}
                       </div>
-  {isBonus || atCost || canSeeProfit(auth.staff?.role) ? (
+  {isBonus || (atCost && showCost) || canSeeProfit(auth.staff?.role) ? (
     <span className={`text-xs font-bold ${isBonus ? "text-violet" : atCost ? "text-danger" : margin === null ? "text-gray-500" : margin < 20 ? "text-warning" : "text-success"}`}>
     {isBonus ? "🎁 Bonus" : atCost ? "⚠ Modal pas-pasan" : margin === null ? "Tanpa modal" : `Untung ${margin}% dr modal`}
     </span>

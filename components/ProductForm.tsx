@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useData } from "@/store/data";
 import { type Product, type Variant } from "@/lib/dummy";
 import { Icon } from "@/components/icons";
+import { useAuth } from "@/store/auth";
+import { canManageStock, canSeeProfit } from "@/lib/roles";
 import { takenCodes, ensureProductSku, fillVariantSkus } from "@/lib/sku";
 import { RENTAL_PCT_OPTIONS, matchingRentalPct, rentalPriceFromPct } from "@/lib/rental";
 
@@ -18,6 +20,9 @@ export default function ProductForm({
   onSaved: () => void;
 }) {
   const { categories, addProduct, updateProduct, vendors, addVendor, products } = useData();
+  const role = useAuth((a) => a.staff?.role);
+  // Stok awal produk baru boleh diisi admin; mengubah stok produk lama tetap superadmin + manager (RPC adjust_stock).
+  const stockLocked = !!product && !canManageStock(role);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [vendorId, setVendorId] = useState("");
@@ -155,7 +160,7 @@ export default function ProductForm({
           <input value={fabric} onChange={(e) => setFabric(e.target.value)} className="input" />
         </Labeled>
         <Labeled label="Stok">
-          <input value={stock} onChange={(e) => setStock(Number(e.target.value))} className="input" type="number" />
+          <input value={stock} onChange={(e) => setStock(Number(e.target.value))} className="input disabled:opacity-60" type="number" disabled={stockLocked} title={stockLocked ? "Ubah stok lewat manager / superadmin" : undefined} />
         </Labeled>
         {!product && (
           <>
@@ -266,7 +271,7 @@ export default function ProductForm({
                       : "belum disewakan"}
                 </span>
               </div>
- {v.costPrice > 0 && v.sellingPrice > 0 && (
+ {canSeeProfit(role) && v.costPrice > 0 && v.sellingPrice > 0 && (
  <div className="mt-1.5 flex items-center gap-2 text-[10px] text-gray-600">
  <span>Untung: <b className="text-olive">Rp {(v.sellingPrice - v.costPrice).toLocaleString("id-ID")}</b></span>
  <span>·</span>

@@ -11,7 +11,7 @@ import {
 } from "@/lib/dummy";
 import { useAuth } from "@/store/auth";
 import { useData } from "@/store/data";
-import { canManageTransactions } from "@/lib/roles";
+import { canManageTransactions, canSeeCost, canSeeProfit, canSeeSalesTotals } from "@/lib/roles";
 import { useTxRange } from "@/lib/use-tx-range";
 import { Icon } from "@/components/icons";
 import TransferPanel from "@/components/TransferPanel";
@@ -48,6 +48,10 @@ export default function TransactionsPage() {
   // E12: kasir & admin read-only; batal/refund = superadmin + manager.
   const isStaff = auth.staff?.role === "kasir" || auth.staff?.role === "admin";
   const canManage = canManageTransactions(auth.staff?.role);
+  const showCost = canSeeCost(auth.staff?.role);
+  const showProfit = canSeeProfit(auth.staff?.role);
+  const showTotals = canSeeSalesTotals(auth.staff?.role);
+  const colCount = 13 + (showCost ? 1 : 0) + (showProfit ? 1 : 0);
   // E26: rentang tanggal ala /reports (Dari–s.d–Sampai) menggantikan filter 1 hari.
   // Default hari ini; staff (kasir/admin) tetap terkunci hari berjalan (aturan E11).
   const [from, setFrom] = useState<string>(todayStr());
@@ -288,12 +292,12 @@ export default function TransactionsPage() {
                 <th className="p-2.5 font-semibold">Waktu</th>
                 <th className="p-2.5 font-semibold">Produk</th>
                 <th className="p-2.5 text-right font-semibold">Qty</th>
-                <th className="p-2.5 text-right font-semibold">Cost</th>
+                {showCost && <th className="p-2.5 text-right font-semibold">Cost</th>}
                 <th className="p-2.5 text-right font-semibold">Price</th>
                 <th className="p-2.5 text-right font-semibold">Total</th>
                 <th className="p-2.5 text-right font-semibold">YT</th>
                 <th className="p-2.5 text-right font-semibold">Disc</th>
-                <th className="p-2.5 text-right font-semibold">Margin</th>
+                {showProfit && <th className="p-2.5 text-right font-semibold">Margin</th>}
                 <th className="p-2.5 font-semibold">Ket</th>
                 <th className="p-2.5 font-semibold">Method</th>
                 <th className="p-2.5 font-semibold">Bukti</th>
@@ -371,9 +375,11 @@ export default function TransactionsPage() {
                     <td className="p-2.5 text-right align-top tnum">
                       {r.item.quantity}
                     </td>
-                    <td className="p-2.5 text-right align-top tnum text-gray-600">
-                      {formatRupiah(r.item.costPrice)}
-                    </td>
+                    {showCost && (
+                      <td className="p-2.5 text-right align-top tnum text-gray-600">
+                        {formatRupiah(r.item.costPrice)}
+                      </td>
+                    )}
                     <td className="p-2.5 text-right align-top tnum">
                       {formatRupiah(r.item.unitPrice)}
                     </td>
@@ -386,14 +392,16 @@ export default function TransactionsPage() {
                     <td className="p-2.5 text-right align-top tnum text-danger">
                       {r.item.discount ? `−${formatRupiah(r.item.discount)}` : "—"}
                     </td>
-                    <td
-                      className={[
-                        "p-2.5 text-right align-top tnum font-semibold",
-                        r.margin < 0 ? "text-danger" : "text-olive",
-                      ].join(" ")}
-                    >
-                      {formatRupiah(r.margin)}
-                    </td>
+                    {showProfit && (
+                      <td
+                        className={[
+                          "p-2.5 text-right align-top tnum font-semibold",
+                          r.margin < 0 ? "text-danger" : "text-olive",
+                        ].join(" ")}
+                      >
+                        {formatRupiah(r.margin)}
+                      </td>
+                    )}
                     <td className="p-2.5 align-top">
                       {r.item.unitPrice === 0 ? (
                         <span className="pill pill-info">bonus</span>
@@ -484,7 +492,7 @@ export default function TransactionsPage() {
               })}
               {rows.length > visibleRows && (
                 <tr>
-                  <td className="p-3" colSpan={15}>
+                  <td className="p-3" colSpan={colCount}>
                     <button onClick={() => setVisibleRows((n) => n + ROWS_STEP)} className="btn-soft px-3 py-1 text-xs">
                       Tampilkan {Math.min(ROWS_STEP, rows.length - visibleRows)} baris lagi ({visibleRows} dari {rows.length})
                     </button>
@@ -495,7 +503,7 @@ export default function TransactionsPage() {
                 <tr>
                   <td
                     className="p-4 text-center text-gray-600"
-                    colSpan={15}
+                    colSpan={colCount}
                   >
                     {loading
                       ? "Memuat transaksi…"
@@ -506,21 +514,23 @@ export default function TransactionsPage() {
                 </tr>
               )}
             </tbody>
-            {rows.length > 0 && (
+            {rows.length > 0 && showTotals && (
               <tfoot className="bg-beige/60 text-olive">
                 <tr className="border-t-2 border-olive/30">
                   <td className="p-2.5 font-bold" colSpan={4}>
                     Total {recap.count} nota
                   </td>
-                  <td className="p-2.5" colSpan={4}></td>
+                  <td className="p-2.5" colSpan={showCost ? 4 : 3}></td>
                   <td className="p-2.5 text-right font-bold tnum">
                     {formatRupiah(recap.omset)}
                   </td>
-                  <td className="p-2.5" colSpan={2}></td>
-                  <td className="p-2.5 text-right font-bold tnum text-olive">
-                    {formatRupiah(recap.net)}
-                  </td>
-                  <td className="p-2.5" colSpan={3}></td>
+                  <td className="p-2.5"></td>
+                  {showProfit && (
+                    <td className="p-2.5 text-right font-bold tnum text-olive">
+                      {formatRupiah(recap.net)}
+                    </td>
+                  )}
+                  <td className="p-2.5" colSpan={4}></td>
                 </tr>
               </tfoot>
             )}
@@ -529,7 +539,7 @@ export default function TransactionsPage() {
 
         {/* Sidebar rekap metode bayar */}
         <aside className="w-full lg:w-72 shrink-0 space-y-3">
-          <div className="card p-4">
+          {showTotals && <div className="card p-4">
             <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-olive">
               Rekap Metode Bayar
             </h2>
@@ -552,9 +562,9 @@ export default function TransactionsPage() {
                 </span>
               </li>
             </ul>
-          </div>
+          </div>}
 
-          <div className="card p-4">
+          {showProfit && <div className="card p-4">
             <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-olive">
               Ringkasan
             </h2>
@@ -583,16 +593,16 @@ export default function TransactionsPage() {
                 </dd>
               </div>
             </dl>
-          </div>
+          </div>}
 
           <div className="card p-4 text-xs text-gray-600">
             <p className="mb-1.5 font-semibold text-olive">Kolom Buku Besar</p>
             <ul className="space-y-0.5">
-              <li><b>Cost</b> = harga modal/unit · snapshot variant</li>
+              {showCost && <li><b>Cost</b> = harga modal/unit · snapshot variant</li>}
               <li><b>Price</b> = harga jual/unit</li>
               <li><b>Total</b> = Qty × Price (gross)</li>
               <li><b>YT</b> = akumulasi total per nota</li>
-              <li><b>Margin</b> = Total − Disc − Cost×Qty</li>
+              {showProfit && <li><b>Margin</b> = Total − Disc − Cost×Qty</li>}
               <li><b>Ket</b> = "bonus" bila Price 0 (FE-only, tidak disimpan di DB)</li>
               <li><b>Toko</b> = prefix toko nota (MJ/ML); filter Toko untuk manager lintas-toko</li>
             </ul>

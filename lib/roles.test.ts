@@ -3,6 +3,9 @@ import {
   pagesForRole,
   canAccessPage,
   canSeeProfit,
+  canSeeCost,
+  canSeeSalesTotals,
+  canDeleteProduct,
   canManageStock,
   canManageTransactions,
   isAllStoreRole,
@@ -25,16 +28,12 @@ describe("E12 RBAC roles", () => {
     expect(p).not.toContain("/settings");
   });
 
-  it("pagesForRole: admin = Dashboard/Transaksi/PettyCash/Laporan (E8)", () => {
-    expect(pagesForRole("admin")).toEqual(["/", "/transactions", "/expenses", "/reports"]);
+  it("pagesForRole: admin = Dashboard/Produk/Transaksi/PettyCash, tanpa Laporan (2026-12-28)", () => {
+    expect(pagesForRole("admin")).toEqual(["/", "/products", "/transactions", "/expenses"]);
   });
 
-  it("pagesForRole: kasir = POS/Inventori/Transaksi, tanpa Produk/Laporan", () => {
-    const p = pagesForRole("kasir");
-    expect(p).toContain("/pos");
-    expect(p).toContain("/inventory");
-    expect(p).not.toContain("/products");
-    expect(p).not.toContain("/reports");
+  it("pagesForRole: kasir = hanya transaksi (2026-12-28)", () => {
+    expect(pagesForRole("kasir")).toEqual(["/pos", "/sewa", "/transactions", "/shifts"]);
   });
 
   it("E17: /sewa untuk superadmin, manager, kasir — bukan admin; role tak dikenal ditolak", () => {
@@ -65,6 +64,13 @@ describe("E12 RBAC roles", () => {
     expect(canSeeProfit("admin")).toBe(false);
     expect(canSeeProfit("kasir")).toBe(false);
     expect(canSeeProfit(undefined)).toBe(false);
+  });
+
+  it("2026-12-28: modal tidak untuk kasir; total penjualan & hapus produk tidak untuk admin", () => {
+    const by = (f: (r: never) => boolean) => ["superadmin", "manager", "admin", "kasir", undefined].map((r) => f(r as never));
+    expect(by(canSeeCost)).toEqual([true, true, true, false, false]);
+    expect(by(canSeeSalesTotals)).toEqual([true, true, false, true, false]);
+    expect(by(canDeleteProduct)).toEqual([true, true, false, false, false]);
   });
 
   it("canManageStock: superadmin + manager saja (paritas RPC can_manage_stock)", () => {

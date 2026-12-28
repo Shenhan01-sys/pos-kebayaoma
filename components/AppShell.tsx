@@ -263,7 +263,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <TrainingModeBanner />
-          {children}
+          {/* Halaman terlarang tidak pernah sempat tampil sebelum dialihkan */}
+          {!auth.staff || canAccess(pathname, auth.staff.role) ? children : null}
         </main>
       </div>
     </div>

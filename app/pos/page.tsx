@@ -9,6 +9,7 @@ import CheckoutModal from "@/components/CheckoutModal";
 import RentalConfirmModal from "@/components/RentalConfirmModal";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import { useAuth } from "@/store/auth";
+import { canSeeCost } from "@/lib/roles";
 import { useSettings } from "@/store/settings";
 import { parseVoBarcode, resolveVoScan } from "@/lib/barcode";
 import { filterProductsByQuery, findExactVariantMatch, findMatchingVariants } from "@/lib/pos-search";
@@ -42,6 +43,7 @@ export default function PosPage() {
   const stores = useData((s) => s.stores);
   const activeStoreId = useData((s) => s.activeStoreId);
   const authStaff = useAuth((a) => a.staff?.name);
+  const showCost = canSeeCost(useAuth((a) => a.staff?.role));
   const settingsCashier = useSettings((x) => x.cashierName);
   const cashierName = authStaff ?? settingsCashier;
 
@@ -190,7 +192,9 @@ export default function PosPage() {
           costPrice: lot?.unitCost ?? undefined,
         });
         flashScanMsg(
-          lot?.unitCost != null
+          !showCost
+            ? `Vendor ${vendor?.name ?? "?"}`
+            : lot?.unitCost != null
             ? `Vendor ${vendor?.name ?? "?"} · modal Rp ${lot.unitCost.toLocaleString("id-ID")}`
             : `Vendor ${vendor?.name ?? "?"} · modal memakai harga varian`,
           "info"
@@ -670,6 +674,8 @@ export default function PosPage() {
               disabled={customBonus}
  className="input mb-3 text-right text-lg font-semibold tnum disabled:opacity-60"
  />
+ {/* Kasir tidak melihat modal; modal series tetap dipakai saat disimpan */}
+ {showCost && (<>
  <label className="mb-1 block text-sm text-olive">Harga Modal (Rp)</label>
  <input
  type="number"
@@ -679,6 +685,7 @@ export default function PosPage() {
  disabled={customBonus}
  className="input mb-3 text-right tnum disabled:opacity-60"
  />
+ </>)}
             <label className="mb-4 flex cursor-pointer items-center gap-2 rounded-2xl bg-beige/60 px-3 py-2.5 text-sm font-medium text-olive">
               <input
                 type="checkbox"
