@@ -81,7 +81,7 @@ export async function fetchAllPages<T extends { id: string }>(
     if ((data?.length ?? 0) < size) break;
   }
   if (expected !== null && byId.size < expected) {
-    throw new Error(`Data nota belum lengkap: termuat ${byId.size} dari ${expected}. Coba muat ulang.`);
+    throw new Error(`Data belum lengkap: termuat ${byId.size} dari ${expected}. Coba muat ulang.`);
   }
   return [...byId.values()];
 }
